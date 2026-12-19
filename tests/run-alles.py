@@ -185,6 +185,7 @@ BROWSER = [
     ('test-baan-bewerken-maat.py', 'Baan bewerken op 320 px: CR in zijn vakje, ruimte boven de knoppen', []),
     ('test-icoon-knoppen.py', 'Losse icoonknoppen allemaal 46 x 38 met een icoon van 16 px', []),
     ('test-scherm-aan-per-ronde.py', 'Scherm aan houden: uit na pauzeren/afronden en de volgende dag; hervatten dezelfde dag weer aan met balk', []),
+    ('test-kop-menu.py', 'Snelmenu onder de kop (lang indrukken): schakelaars gelijk met Instellingen, Qualifying en Oefenronde van de lopende ronde, zonnetje bij scherm aan', []),
     ('test-oefenronde.py', 'Oefenronde: telt nergens mee (ook niet in de baananalyse), badge O, Start/Bewerken/inlezen/verwijderen', []),
     ('test-geen-html-uit-gegevens.py', 'Namen, notities en clubs met HTML erin komen nergens als HTML in beeld (veiligheidsronde)', []),
     ('test-sw-vorige-cache.py', 'Service worker: een gemist bijbestand komt uit de nieuwste vorige eigen cache, op nummer (review thuis)', []),
