@@ -62,6 +62,12 @@ async def main():
         await lang_indrukken(pg)
         check("lang indrukken: het menu is open", await pg.evaluate(MENU_OPEN), True)
         check("de tik na lang indrukken wisselt niet van scherm", await pg.evaluate(SCHERM), 'screen-stat')
+        check("rand rondom: 2 px goud aan alle vier de kanten, alle hoeken rond", await pg.evaluate("""() => {
+            const m = getComputedStyle(document.getElementById('kopMenu'));
+            const p = document.createElement('div'); p.style.color = 'var(--gold)'; document.body.appendChild(p); const goud = getComputedStyle(p).color; p.remove();
+            const kanten = ['Top', 'Right', 'Bottom', 'Left'].map(k => m['border' + k + 'Width'] === '2px' && m['border' + k + 'Color'] === goud);
+            const hoeken = ['TopLeft', 'TopRight', 'BottomRight', 'BottomLeft'].map(h => parseFloat(m['border' + h + 'Radius']) > 0);
+            return kanten.concat(hoeken).every(Boolean); }"""), True)
         check("zonder ronde: vier rijen, in de volgorde van Instellingen", await pg.evaluate(RIJEN),
               ['Donkere modus', 'Scherm aan houden', 'Slechtweer-modus', 'Putts bijhouden'])
         check("die volgorde staat ook zo in Instellingen", await pg.evaluate(INSTELLINGEN_VOLGORDE),
