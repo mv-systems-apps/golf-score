@@ -88,6 +88,14 @@ async def main():
               await pg.evaluate("() => [localStorage.getItem('golf_scherm_aan'), document.getElementById('schermAanToggle').checked]"), ['on', True])
         await pg.click('#kopMenuAchter', position={'x': 200, 'y': 760}); await pg.wait_for_timeout(120)
         check("tik naast het menu: dicht", await pg.evaluate(MENU_OPEN), False)
+        # met het menu open: een tik op de tabbalk sluit alleen het menu
+        await lang_indrukken(pg)
+        await pg.mouse.click(*await pg.evaluate("() => { const r = document.getElementById('tab-club').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }"))
+        await pg.wait_for_timeout(150)
+        check("menu open, tik op een tab: menu dicht, zelfde scherm", [await pg.evaluate(MENU_OPEN), await pg.evaluate(SCHERM)], [False, 'screen-stat'])
+        await lang_indrukken(pg); await pg.evaluate("nav('club')"); await pg.wait_for_timeout(100)
+        check("wisselen van scherm sluit het menu", await pg.evaluate(MENU_OPEN), False)
+        await pg.evaluate("nav('stat')"); await pg.wait_for_timeout(100)
         # andersom: Instellingen gewijzigd, het menu laat de nieuwe stand zien
         await pg.evaluate("() => { const c = document.getElementById('badWeatherToggle'); c.checked = false; c.dispatchEvent(new Event('change')); }")
         await lang_indrukken(pg)
@@ -118,8 +126,8 @@ async def main():
         check("Qualifying aan: lopend en opgeslagen", await pg.evaluate("() => [!!game.qualifying, loadSavedRounds().find(x => String(x.id) === String(game.id)).qualifying]"), [True, True])
         await schakel(pg, 'kmSchermAan')
         check("Scherm aan uit via het menu tijdens de ronde: slot eraf, geen zonnetje", [await pg.evaluate(ZON), await pg.evaluate("() => window.__slot.vast")], [False, 0])
-        await pg.click('#kopMenuAchter', position={'x': 200, 'y': 760}); await pg.wait_for_timeout(120)
         await pg.evaluate("() => finishActiveRound(null)"); await pg.wait_for_timeout(200)
+        check("pauzeren sluit het menu", await pg.evaluate(MENU_OPEN), False)
 
         # twee spelers: Oefenronde geldt voor beide rondes
         await pg.evaluate("""() => { nav('setup'); if (document.getElementById('iName2').offsetParent === null) togglePlayer2();
@@ -140,8 +148,8 @@ async def main():
               await pg.evaluate("""() => { const s = loadSavedRounds(); const ids = [localStorage.getItem('golf_active_id'), String(game2Id)];
                  return ids.map(id => { const r = s.find(x => String(x.id) === id); return [r.oefen === true, r.qualifying]; }); }"""),
               [[True, False], [True, False]])
-        await pg.click('#kopMenuAchter', position={'x': 200, 'y': 760}); await pg.wait_for_timeout(120)
         await pg.evaluate("() => switchToPlayer(2)"); await pg.wait_for_timeout(200)
+        check("wisselen van speler sluit het menu", await pg.evaluate(MENU_OPEN), False)
         await lang_indrukken(pg)
         check("bij speler 2 op het scherm: Oefenronde staat aan", await pg.evaluate("() => document.getElementById('kmOefen').checked"), True)
         await schakel(pg, 'kmOefen')
@@ -149,6 +157,75 @@ async def main():
               await pg.evaluate("""() => { const s = loadSavedRounds(); const ids = [localStorage.getItem('golf_active_id'), String(game2Id)];
                  return ids.map(id => 'oefen' in s.find(x => String(x.id) === id)); }"""),
               [False, False])
+
+        # Escape sluit het menu; het is een groep schakelaars (geen 'menu' zonder menu-items)
+        if not await pg.evaluate(MENU_OPEN): await lang_indrukken(pg)
+        check("het menu is een groep schakelaars met een naam", await pg.evaluate("() => [document.getElementById('kopMenu').getAttribute('role'), document.getElementById('kopMenu').getAttribute('aria-label')]"), ['group', 'Snelmenu'])
+        await pg.keyboard.press('Escape'); await pg.wait_for_timeout(100)
+        check("Escape sluit het menu", await pg.evaluate(MENU_OPEN), False)
+
+        # opslag vol: de wijziging blijft ongedaan (ook in het geheugen), met een melding
+        STAND2 = """() => { const s = loadSavedRounds(); const ids = [localStorage.getItem('golf_active_id'), String(game2Id)];
+           return [game.oefen === true, !!game.qualifying].concat(ids.map(id => { const r = s.find(x => String(x.id) === id); return [r.oefen === true, !!r.qualifying]; })); }"""
+        VOL = """(aan) => { if (!window.__echtSet) window.__echtSet = Storage.prototype.setItem;
+           Storage.prototype.setItem = aan ? function(k, v) { if (k === 'golf_rounds') throw new DOMException('vol', 'QuotaExceededError'); return window.__echtSet.call(this, k, v); } : window.__echtSet; }"""
+        MELDING = "() => { const m = document.getElementById('confirmModal'); return !!m && !m.classList.contains('hidden') && /niet opgeslagen/i.test(m.textContent); }"
+        SLUIT = "() => { const b = [document.getElementById('confirmModalCancelBtn'), document.getElementById('confirmModalBtn')].find(k => k && k.offsetParent); if (b) b.click(); }"
+        if not await pg.evaluate(MENU_OPEN): await lang_indrukken(pg)
+        voor = await pg.evaluate(STAND2)
+        await pg.evaluate(VOL, True)
+        await schakel(pg, 'kmOefen')
+        check("opslag vol, Oefenronde bij twee spelers: beide rondes ongewijzigd", await pg.evaluate(STAND2), voor)
+        check("opslag vol: melding 'niet opgeslagen'", await pg.evaluate(MELDING), True)
+        await pg.evaluate(SLUIT); await pg.wait_for_timeout(150)
+        if not await pg.evaluate(MENU_OPEN): await lang_indrukken(pg)
+        await schakel(pg, 'kmQualifying')
+        check("opslag vol, Qualifying: ongewijzigd, ook in het geheugen", await pg.evaluate(STAND2), voor)
+        check("opslag vol, Qualifying: melding en de schakelaar terug", [await pg.evaluate(MELDING), await pg.evaluate("() => document.getElementById('kmQualifying').checked")], [True, voor[1]])
+        await pg.evaluate(SLUIT); await pg.evaluate(VOL, False); await pg.wait_for_timeout(150)
+
+        # met de vinger: het loslaten van het lang indrukken sluit het menu niet; een nieuwe tik ernaast wel
+        ctx = await b.new_context(viewport={'width': 390, 'height': 820}, has_touch=True, is_mobile=True)
+        tp = await ctx.new_page(); tp.on('pageerror', lambda e: pf.append(str(e)[:150]))
+        await tp.goto(app_url()); await tp.evaluate(SEED, [CLUBS, RONDES]); await tp.reload(); await tp.wait_for_timeout(500)
+        cdp = await ctx.new_cdp_session(tp)
+        async def vinger(x, y, ms):
+            await cdp.send('Input.dispatchTouchEvent', {'type': 'touchStart', 'touchPoints': [{'x': x, 'y': y}]})
+            await tp.wait_for_timeout(ms)
+            await cdp.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []})
+            await tp.wait_for_timeout(250)
+        await vinger(60, 14, 700)
+        check("vinger: na loslaten van lang indrukken is het menu nog open", await tp.evaluate(MENU_OPEN), True)
+        await vinger(200, 700, 60)
+        check("vinger: een tik naast het menu sluit het", await tp.evaluate(MENU_OPEN), False)
+        # vegen over het open menu wisselt niet van tabblad (veeg nagebootst met TouchEvents)
+        VEEG = """() => { const el = kopMenuOpen() ? document.elementFromPoint(330, 650) : document.querySelector('.screen.active');   // zonder menu: niet op een grafiek (die heeft eigen vegen)
+          const t = (x) => new Touch({identifier: 1, target: el, clientX: x, clientY: 650});
+          el.dispatchEvent(new TouchEvent('touchstart', {bubbles: true, touches: [t(330)], changedTouches: [t(330)]}));
+          el.dispatchEvent(new TouchEvent('touchend', {bubbles: true, touches: [], changedTouches: [t(110)]}));
+          return document.querySelector('.screen.active').id; }"""
+        await tp.evaluate("nav('stat')"); await tp.wait_for_timeout(150)
+        await vinger(60, 14, 700)
+        check("vinger: vegen over het open menu wisselt niet van scherm", await tp.evaluate(VEEG), 'screen-stat')
+        await tp.evaluate("sluitKopMenu()")
+        check("vinger: zonder menu wisselt dezelfde veeg wel van scherm (controle op de test)", await tp.evaluate(VEEG) != 'screen-stat', True)
+        await ctx.close()
+
+        # liggend (in de browser): het menu past tussen kop en tabbalk en scrollt; draaien sluit het
+        lp = await b.new_page(viewport={'width': 820, 'height': 390}); lp.on('pageerror', lambda e: pf.append(str(e)[:150]))
+        await lp.goto(app_url()); await lp.evaluate(SEED, [CLUBS, RONDES]); await lp.reload(); await lp.wait_for_timeout(500)
+        await lp.evaluate("nav('setup')"); await lp.evaluate("() => document.getElementById('startRoundBtn').click()"); await lp.wait_for_timeout(350)
+        await lp.evaluate("() => { const b = document.getElementById('confirmModalBtn'); if (b && !document.getElementById('confirmModal').classList.contains('hidden')) b.click(); }")
+        await lp.wait_for_timeout(400)
+        await lp.evaluate("wisselKopMenu()"); await lp.wait_for_timeout(150)
+        check("liggend: het menu eindigt boven de tabbalk", await lp.evaluate("() => document.getElementById('kopMenu').getBoundingClientRect().bottom <= document.querySelector('.tabs').getBoundingClientRect().top"), True)
+        check("liggend: Oefenronde bereikbaar door te scrollen", await lp.evaluate("""() => { const m = document.getElementById('kopMenu'); m.scrollTop = m.scrollHeight;
+            const r = document.getElementById('kmOefen').closest('.km-rij').getBoundingClientRect(); return r.bottom <= m.getBoundingClientRect().bottom + 1 && r.top >= m.getBoundingClientRect().top - 1; }"""), True)
+        await lp.set_viewport_size({'width': 820, 'height': 360}); await lp.wait_for_timeout(150)
+        check("alleen een andere hoogte (adresbalk): menu blijft open", await lp.evaluate(MENU_OPEN), True)
+        await lp.set_viewport_size({'width': 390, 'height': 820}); await lp.wait_for_timeout(150)
+        check("draaien naar staand: menu dicht", await lp.evaluate(MENU_OPEN), False)
+        await lp.close()
 
         check("geen paginafouten", pf, [])
         await b.close()

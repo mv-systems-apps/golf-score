@@ -341,9 +341,9 @@
     }
     .tab  { flex: 1; padding: 13px 0; background: none; border: none; color: rgba(255,255,255,.5); font-size:17px; font-weight: 700; cursor: pointer; border-top: 3px solid transparent; transition: transform .1s ease, color .15s ease; display: flex; align-items: center; justify-content: center; }
     /* Snelmenu onder de kop (lang indrukken) */
-    #kopMenuAchter { position: fixed; inset: 0; z-index: 140; }
-    #kopMenu { position: fixed; left: 10px; right: 10px; z-index: 150; max-width: 520px; margin: 0 auto; background: var(--card-solid);
-               border: 1px solid var(--border-strong); border-top: 2px solid var(--gold); border-radius: 0 0 var(--radius) var(--radius); }
+    #kopMenuAchter { position: fixed; inset: 0; z-index: 210; }   /* boven tabbalk (150) en updatebalk (200), onder vensters (600+) */
+    #kopMenu { position: fixed; left: 10px; right: 10px; z-index: 220; max-width: 520px; margin: 0 auto; background: var(--card-solid);
+               border: 1px solid var(--border-strong); border-top: 2px solid var(--gold); border-radius: 0 0 var(--radius) var(--radius); overflow-y: auto; overscroll-behavior: contain; }
     .km-rij { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; border-top: 1px solid var(--border-strong); cursor: pointer; }
     .km-rij:first-child { border-top: none; }
     .km-rij.km-apart { border-top: 2px solid var(--gold); }
@@ -903,8 +903,8 @@
 <!-- Snelmenu: lang indrukken op de kop (zie wisselKopMenu). Dezelfde schakelaars als in
      Instellingen en in dezelfde volgorde; onderaan, alleen tijdens een ronde, Qualifying en
      Oefenronde van de lopende ronde. -->
-<div id="kopMenuAchter" class="hidden" onclick="sluitKopMenu()"></div>
-<div id="kopMenu" class="hidden" role="menu" aria-label="Snelmenu">
+<div id="kopMenuAchter" class="hidden" onpointerdown="_kopMenuDruk = true" onclick="if (_kopMenuDruk) sluitKopMenu()"></div>
+<div id="kopMenu" class="hidden" role="group" aria-label="Snelmenu">
   <label class="km-rij" for="kmThema"><span class="km-naam"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>Donkere modus</span><span class="switch"><input type="checkbox" id="kmThema" onchange="kopMenuSchakel(this)"><span class="slider"></span></span></label>
   <label class="km-rij" for="kmSchermAan"><span class="km-naam"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>Scherm aan houden</span><span class="switch"><input type="checkbox" id="kmSchermAan" onchange="kopMenuSchakel(this)"><span class="slider"></span></span></label>
   <label class="km-rij" for="kmSlechtWeer"><span class="km-naam"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 15.5A4.5 4.5 0 0 0 17.5 7 6 6 0 0 0 6 9a4 4 0 0 0 .5 8H17"/><path d="M8 19l-1 2M12 19l-1 2M16 19l-1 2"/></svg>Slechtweer-modus</span><span class="switch"><input type="checkbox" id="kmSlechtWeer" onchange="kopMenuSchakel(this)"><span class="slider"></span></span></label>
@@ -8023,17 +8023,36 @@ function adjustThirdHeaderRow() {
 // (de ronde op het scherm) en Oefenronde (bij twee spelers voor beide rondes).
 const KOP_MENU_INSTELLING = { kmThema: ['themeToggle', toggleTheme], kmSchermAan: ['schermAanToggle', toggleSchermAan],
   kmSlechtWeer: ['badWeatherToggle', toggleBadWeather], kmPutts: ['trackPuttsToggle', toggleTrackPutts] };
+// Het loslaten van het lang indrukken valt op de achtergrond die dan net over de kop ligt;
+// die tik mag het menu niet sluiten. Alleen een tik die óp de achtergrond begint, sluit het.
+let _kopMenuDruk = false, _kopMenuBreedte = 0;
+// Escape sluit het menu. Draaien (een andere breedte) sluit het ook: de plek en hoogte kloppen dan niet meer. Alleen
+// de hoogte die verandert (adresbalk, toetsenbord) laat het open.
+function koppelKopMenu() {
+  window.addEventListener('resize', () => { if (kopMenuOpen() && window.innerWidth !== _kopMenuBreedte) sluitKopMenu(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && kopMenuOpen()) sluitKopMenu(); });
+}
 function wisselKopMenu() {
-  if (!document.getElementById('kopMenu').classList.contains('hidden')) { sluitKopMenu(); return; }
+  if (kopMenuOpen()) { sluitKopMenu(); return; }
+  _kopMenuDruk = false;
   vulKopMenu();
   const menu = document.getElementById('kopMenu');
-  menu.style.top = Math.max(0, document.querySelector('header').getBoundingClientRect().bottom) + 'px';
+  const top = Math.max(0, document.querySelector('header').getBoundingClientRect().bottom);
+  // nooit hoger dan wat er tussen kop en tabbalk past (liggend in de browser); anders scrollen
+  const tabs = document.querySelector('.tabs')?.getBoundingClientRect();
+  const onder = tabs && tabs.height ? tabs.top : window.innerHeight;
+  menu.style.top = top + 'px';
+  menu.style.maxHeight = Math.max(120, onder - top - 8) + 'px';
+  _kopMenuBreedte = window.innerWidth;
   menu.classList.remove('hidden');
   document.getElementById('kopMenuAchter').classList.remove('hidden');
 }
 function sluitKopMenu() {
-  document.getElementById('kopMenu').classList.add('hidden');
-  document.getElementById('kopMenuAchter').classList.add('hidden');
+  document.getElementById('kopMenu')?.classList.add('hidden');
+  document.getElementById('kopMenuAchter')?.classList.add('hidden');
+}
+function kopMenuOpen() {
+  return !!document.getElementById('kopMenu') && !document.getElementById('kopMenu').classList.contains('hidden');
 }
 function vulKopMenu() {
   const zet = (id, aan) => { const cb = document.getElementById(id); if (cb) cb.checked = !!aan; };
@@ -8059,25 +8078,39 @@ function kopMenuSchakel(cb) {
     if (doel) doel.checked = cb.checked;
     inst[1]();
   } else if (game && game.started) {
+    // Lukt het opslaan niet, dan blijft de ronde zoals hij was (ook in het geheugen) en zeg
+    // je dat; anders toont het scherm iets wat niet bewaard is.
+    const voor = { oefen: game.oefen, qualifying: game.qualifying };
+    let gelukt = true;
     if (cb.id === 'kmQualifying') { if (!isOefenRonde(game)) game.qualifying = cb.checked; }
-    else if (cb.id === 'kmOefen') zetOefenLopend(cb.checked);
-    saveActiveRound(false);
+    else if (cb.id === 'kmOefen') gelukt = zetOefenLopend(cb.checked);
+    if (gelukt && saveActiveRound(false) === false) gelukt = false;
+    if (!gelukt) {
+      if (voor.oefen) game.oefen = voor.oefen; else delete game.oefen;
+      game.qualifying = voor.qualifying;
+      meldSchrijvenMislukt('De wijziging');
+    }
     updateHeaderScore();
     renderScore();
   }
   vulKopMenu();
 }
 // Oefenronde aan of uit voor de lopende ronde, en bij twee spelers ook voor de ronde van de
-// ander (die staat in de opslag). Uit maakt er een gewone niet-qualifying ronde van.
+// ander (die staat in de opslag). Uit maakt er een gewone niet-qualifying ronde van. Eerst de
+// ronde van de ander: lukt dat niet, dan blijft ook de eigen ronde ongewijzigd (false), zodat
+// de twee niet uit elkaar lopen. Opslaan van de eigen ronde doet de aanroeper.
 function zetOefenLopend(aan) {
+  if (game2Id) {
+    const andereId = activePlayer === 1 ? game2Id : storage.getItem('golf_active_id');
+    const saved = loadSavedRounds();
+    const ander = saved.find(r => String(r.id) === String(andereId));
+    if (ander && !staatInGeheugen(ander)) {
+      zetOefen(ander, aan, false);
+      if (setRoundsAndMark(JSON.stringify(saved)) === false) return false;
+    }
+  }
   zetOefen(game, aan, false);
-  if (!game2Id) return;
-  const andereId = activePlayer === 1 ? game2Id : storage.getItem('golf_active_id');
-  const saved = loadSavedRounds();
-  const ander = saved.find(r => String(r.id) === String(andereId));
-  if (!ander || staatInGeheugen(ander)) return;
-  zetOefen(ander, aan, false);
-  if (setRoundsAndMark(JSON.stringify(saved)) === false) meldSchrijvenMislukt('De wijziging');
+  return true;
 }
 // Het zonnetje in de kop: alleen zolang het scherm echt aan blijft (het slot is verkregen)
 function toonSchermAanInKop() {
@@ -8139,6 +8172,7 @@ function koppelWachtendeTikBijWeggaan() {
 
 function switchToPlayer(n) {
   if (n === activePlayer) return;
+  sluitKopMenu();   // anders toont het menu de stand van de vorige speler
   handelWachtendeTikAf();
   if (navigator.vibrate) navigator.vibrate(20);
   const saved = loadSavedRounds();
@@ -18020,6 +18054,7 @@ function zetSchermAan(aan) {
 let _schermAanBalk = false;
 // Afronden, pauzeren of een andere ronde laden: uit, en onthouden als het aan stond
 function schermAanBijStoppen(id) {
+  sluitKopMenu();   // ook het snelmenu: Qualifying en Oefenronde hoorden bij deze ronde
   _schermAanBalk = false;
   if (!schermAanEnabled()) return;
   if (id) storage.setItem('golf_scherm_aan_hervat', JSON.stringify({ id: String(id), dag: todayISO() }));
@@ -19249,6 +19284,7 @@ function verversAutoStarttijd() {
   return true;
 }
 function nav(id) {
+  sluitKopMenu();
   const previousScreen = document.querySelector('.screen.active')?.id.replace('screen-', '');
   document.querySelectorAll('.tab').forEach(b => b.classList.remove('active'));
   const tabEl = document.getElementById('tab-' + id);
@@ -19376,6 +19412,7 @@ function koppelVegen() {
   document.addEventListener('touchend', e => {
     if (!swipeTracking) return;
     swipeTracking = false;
+    if (kopMenuOpen()) return;   // vegen over het open snelmenu doet niets
     const dx = e.changedTouches[0].clientX - swipeStartX;
     const dy = e.changedTouches[0].clientY - swipeStartY;
     if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
@@ -19771,6 +19808,7 @@ document.addEventListener('visibilitychange', werkSchermSlotBij);
   bindLangIndrukken(document.getElementById('groupByTrackBtn'), alleClubsDichtOfOpen);
   bindLangIndrukken(document.getElementById('groupByWhsBtn'), setWhsShort);
   bindLangIndrukken(document.querySelector('header'), wisselKopMenu);
+  koppelKopMenu();
 
   const savedName   = storage.getItem('golf_profile_name');
   const savedHcp    = storage.getItem('golf_profile_hcp');
